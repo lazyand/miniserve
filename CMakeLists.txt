@@ -1,0 +1,35 @@
+cmake_minimum_required(VERSION 3.20)
+project(miniserve CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+add_compile_options(-Wall -Wextra -Werror)
+
+add_library(miniserve_core src/block_manager.cpp src/engine.cpp src/sequence.cpp src/scheduler.cpp src/server.cpp)
+target_include_directories(miniserve_core PUBLIC include)
+
+enable_testing()
+add_executable(test_block_manager tests/test_block_manager.cpp)
+target_link_libraries(test_block_manager PRIVATE miniserve_core)
+add_test(NAME block_manager COMMAND test_block_manager)
+add_executable(test_engine tests/test_engine.cpp)
+target_link_libraries(test_engine PRIVATE miniserve_core)
+add_test(NAME engine COMMAND test_engine)
+
+add_executable(test_paged tests/test_paged.cpp)
+target_link_libraries(test_paged PRIVATE miniserve_core)
+add_test(NAME paged COMMAND test_paged)
+
+add_executable(test_scheduler tests/test_scheduler.cpp)
+target_link_libraries(test_scheduler PRIVATE miniserve_core)
+add_test(NAME scheduler COMMAND test_scheduler)
+add_executable(miniserve_bench bench/bench.cpp)
+target_link_libraries(miniserve_bench PRIVATE miniserve_core)
+
+add_executable(test_server tests/test_server.cpp)
+target_link_libraries(test_server PRIVATE miniserve_core pthread)
+add_test(NAME server COMMAND test_server)
+add_executable(miniserve src/main.cpp)
+target_link_libraries(miniserve PRIVATE miniserve_core)
+add_executable(miniserve_viz bench/viz_main.cpp)
+target_link_libraries(miniserve_viz PRIVATE miniserve_core)
