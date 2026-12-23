@@ -1,9 +1,10 @@
 # MiniServe
 
-Linux C++ LLM 推理调度与 KV Cache 内存管理器。用真实的小型 Transformer
-计算复现现代推理服务的两项核心机制：迭代级连续批处理调度
-（Orca，OSDI 2022）与分页式 KV Cache 管理（PagedAttention，SOSP 2023）。
-复现的是机制与趋势，不声称复现论文的 GPU 规模与吞吐数字。
+自研的 LLM 推理引擎最小内核（C++）：真实 Transformer 前向计算、
+PagedAttention 式分页 KV Cache 管理（SOSP 2023）、Orca 式迭代级
+连续批处理调度（OSDI 2022）、epoll/kqueue 网络服务层。机制对标
+vLLM，规模极小：只支持自制字节词表架构与随机权重，复现的是机制
+与趋势，不声称复现论文的 GPU 规模与吞吐数字。
 
 ## 为什么
 
