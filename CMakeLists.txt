@@ -5,7 +5,7 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 add_compile_options(-Wall -Wextra -Werror)
 
-add_library(miniserve_core src/block_manager.cpp src/engine.cpp src/sequence.cpp src/scheduler.cpp src/server.cpp)
+add_library(miniserve_core src/block_manager.cpp src/engine.cpp src/sequence.cpp src/scheduler.cpp src/server.cpp src/poller.cpp)
 target_include_directories(miniserve_core PUBLIC include)
 
 enable_testing()

@@ -1,9 +1,10 @@
 #include "miniserve/server.h"
 
+#include "miniserve/poller.h"
+
 #include <arpa/inet.h>
 #include <fcntl.h>
 #include <netinet/in.h>
-#include <sys/epoll.h>
 #include <sys/socket.h>
 #include <unistd.h>
 
@@ -112,11 +113,8 @@ bool Server::Listen(int port) {
 }
 
 void Server::Run() {
-  int ep = epoll_create1(0);
-  epoll_event ev{};
-  ev.events = EPOLLIN;
-  ev.data.fd = listen_fd_;
-  epoll_ctl(ep, EPOLL_CTL_ADD, listen_fd_, &ev);
+  Poller poller;
+  poller.AddRead(listen_fd_);
   std::map<int, std::unique_ptr<Conn>> conns;
 
   auto close_conn = [&](int fd, bool cancelled) {
@@ -125,7 +123,7 @@ void Server::Run() {
     if (cancelled && it->second->generating && !it->second->done) {
       ++cancelled_;
     }
-    epoll_ctl(ep, EPOLL_CTL_DEL, fd, nullptr);
+    poller.Remove(fd);
     close(fd);
     conns.erase(it);  // seq 析构释放块
   };
@@ -133,29 +131,29 @@ void Server::Run() {
   while (!stop_.load()) {
     bool any_generating = false;
     for (auto& [fd, c] : conns) any_generating |= c->generating && !c->done;
-    epoll_event events[64];
-    int n = epoll_wait(ep, events, 64, any_generating ? 0 : 100);
-    for (int i = 0; i < n; ++i) {
-      int fd = events[i].data.fd;
+    auto events = poller.Wait(any_generating ? 0 : 100);
+    for (auto& event : events) {
+      int fd = event.fd;
       if (fd == listen_fd_) {
         while (true) {
           int cfd = accept(listen_fd_, nullptr, nullptr);
           if (cfd < 0) break;
           SetNonBlocking(cfd);
+#if defined(SO_NOSIGPIPE)
+          int one = 1;
+          setsockopt(cfd, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof(one));
+#endif
           auto conn = std::make_unique<Conn>();
           conn->fd = cfd;
           conns[cfd] = std::move(conn);
-          epoll_event cev{};
-          cev.events = EPOLLIN | EPOLLRDHUP;
-          cev.data.fd = cfd;
-          epoll_ctl(ep, EPOLL_CTL_ADD, cfd, &cev);
+          poller.AddRead(cfd);
         }
         continue;
       }
       auto it = conns.find(fd);
       if (it == conns.end()) continue;
       Conn& c = *it->second;
-      if (events[i].events & (EPOLLHUP | EPOLLRDHUP | EPOLLERR)) {
+      if (event.hangup) {
         // 先把可读数据读完再判定断开
         char buf[8192];
         ssize_t r = recv(fd, buf, sizeof(buf), 0);
@@ -164,7 +162,7 @@ void Server::Run() {
           continue;
         }
         c.in.append(buf, r);
-      } else if (events[i].events & EPOLLIN) {
+      } else if (event.readable) {
         char buf[8192];
         ssize_t r = recv(fd, buf, sizeof(buf), 0);
         if (r <= 0) {
@@ -252,7 +250,11 @@ void Server::Run() {
       }
       // 刷出输出
       while (!c.out.empty()) {
+        #if defined(__linux__)
         ssize_t sent = send(fd, c.out.data(), c.out.size(), MSG_NOSIGNAL);
+#else
+        ssize_t sent = send(fd, c.out.data(), c.out.size(), 0);
+#endif
         if (sent > 0) {
           c.out.erase(0, sent);
         } else if (sent < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
@@ -267,7 +269,6 @@ void Server::Run() {
     for (int fd : to_close) close_conn(fd, false);
   }
   for (auto& [fd, c] : conns) close(fd);
-  close(ep);
 }
 
 }  // namespace miniserve

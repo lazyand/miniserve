@@ -6,7 +6,7 @@
 
 namespace miniserve {
 
-// epoll 网络层：POST /generate（JSON: prompt_b64, max_new_tokens）SSE 流式
+// 网络层（Linux epoll / macOS kqueue，经 Poller 适配）：POST /generate（JSON: prompt_b64, max_new_tokens）SSE 流式
 // 返回 token 事件；GET /health。单线程事件循环与 decode 步交错，
 // 客户端断开即取消并释放块；输出缓冲有界，慢客户端触发背压暂停生成。
 class Server {
